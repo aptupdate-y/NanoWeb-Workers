@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>NanoWeb · 入口检测</title>
+<style>
+*{box-sizing:border-box}body{margin:6vh auto;width:min(91%,740px);font:16px/1.65 system-ui,sans-serif;color:#163c39;background:#f4f6ef}
+main{padding:clamp(18px,4vw,36px);border:1px solid #dce4da;border-radius:22px;background:#fffffc}h1{margin:6px 0;font-size:28px}
+textarea,button{display:block;font:inherit;padding:12px 16px;border-radius:12px}textarea{width:100%;border:1px solid #cbd8cf;resize:vertical;margin:8px 0 15px}
+button{background:#163c39;color:white;border:none;cursor:pointer}button:disabled{opacity:.6}
+p,small{color:#5c706a}li{padding:10px 0;overflow-wrap:anywhere;border-top:1px solid #dce4da}a{color:#217653;font-weight:600}ul{list-style:none;padding:0}
+</style>
+<main>
+  <small>NanoWeb　/　Workers</small>
+  <h1>查找最新入口</h1>
+  <p>从下列网址获取最新入口，并用这套部署的公钥核对结果。点击检测后才会联网，不发送密码或 Cookie。</p>
+  <div id="best" aria-live="polite"></div>
+  <label for="list">已知入口（每行一个）</label>
+  <textarea id="list" rows="4" spellcheck="false">https://~MAIN~
+https://~BACKUP~
+https://~CF~</textarea>
+  <button id="go">检测并更新</button>
+  <ul id="rows" aria-live="polite"></ul>
+  <small>至少要有一个已知入口能连通，才可以获取新地址。HTTPS 检测结果只代表此刻的网络。打开站点后仍需登录。</small>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const pub=~PUBLIC~
+const backup='~BACKUP~',official='~CF~'
+const memory='nano-latest-'+pub.x
+function valid(h){
+  return typeof h==='string'&&/^[a-z0-9.-]{3,253}$/.test(h)&&h.includes('.')&&!/\.\d+$/.test(h)&&h.split('.').every(x=>x.length&&x.length<=63)
+}
+function link(host){
+  const a=document.createElement('a')
+  a.href='https://'+host+'/';a.textContent=host+' ↗';a.rel='noopener noreferrer';a.target='_blank'
+  return a
+}
+try{
+ const last=localStorage.getItem(memory)
+ if(valid(last)&&!$('list').value.includes('https://'+last))$('list').value='https://'+last+'\n'+$('list').value
+}catch{}
+$('go').onclick=async()=>{
+ $('go').disabled=true;$('rows').replaceChildren()
+ $('best').textContent='获取最新记录…'
+ try{
+  if(!crypto.subtle)throw Error('请在支持 Web Crypto 的浏览器中打开此文件。')
+  const key=await crypto.subtle.importKey('jwk',pub,{name:'ECDSA',namedCurve:'P-256'},false,['verify'])
+  const checked=new Map(),choices=new Set()
+  async function probe(host){
+    if(!valid(host)||checked.has(host)||checked.size>8)return
+    checked.set(host,false)
+    const el=document.createElement('li');el.textContent=host+'　检测中…';$('rows').append(el)
+    const nonce=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')
+    const t=performance.now(), ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),9500)
+    try{
+      const r=await fetch('https://'+host+'/entry.json?nonce='+nonce,{credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:ctl.signal})
+      if(!r.ok)throw Error()
+      const {payload,signature}=await r.json()
+      if(!/^[a-f0-9]{128}$/.test(signature)||typeof payload!=='string'||payload.length>1600)throw Error()
+      const bytes=Uint8Array.from(signature.match(/../g),x=>parseInt(x,16))
+      const ok=await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,bytes,new TextEncoder().encode(payload))
+      if(!ok)throw Error()
+      const a=JSON.parse(payload)
+      if(a.nonce!==nonce||a.host!==host||!valid(a.preferred)||a.backup!==backup)throw Error()
+      choices.add(a.preferred)
+      const open=a.preferred===host||host===backup||host===official
+      checked.set(host,open)
+      if(open)el.replaceChildren(link(host),'　已验证 · '+Math.round(performance.now()-t)+' ms')
+      else el.textContent=host+'　旧入口仍可查询，建议使用新地址'
+      if(!checked.has(a.preferred))await probe(a.preferred)
+    }catch{el.textContent=host+'　无法连接或身份校验失败'}finally{clearTimeout(timer)}
+  }
+  const hosts=$('list').value.toLowerCase().trim().split(/\s+/).map(h=>h.replace(/^https:\/\//,'').replace(/\/$/,''))
+  if(hosts.length>7||hosts.some(x=>!valid(x)))throw Error('请填写 1 至 7 个完整域名。')
+  await Promise.all(hosts.map(probe))
+  const best=[...choices,backup,official].find(x=>checked.get(x))
+  if(!best){$('best').textContent='本次没有可验证的入口。请检查网络或加入新的已知地址后重试。';return}
+  $('best').replaceChildren('可用入口　',link(best))
+  try{localStorage.setItem(memory,best)}catch{}
+  $('list').value=Array.from(new Set([best,...hosts])).slice(0,7).map(h=>'https://'+h).join('\n')
+ }catch(e){$('best').textContent=e.message||'检测失败'}finally{$('go').disabled=false}
+}
+</script>
+</html>
