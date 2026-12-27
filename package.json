@@ -1,0 +1,31 @@
+{
+  "name": "nanoweb-workers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "dev": "npm run build && wrangler dev --local",
+    "check": "npm test && node scripts/deploy.mjs --dry-run",
+    "deploy": "node scripts/deploy.mjs",
+    "domains": "node scripts/domains.mjs",
+    "doctor": "node scripts/doctor.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261217.1",
+    "wrangler": "4.177.0"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "3.0.0"
+  },
+  "description": "私人云端浏览器，基于 Cloudflare Workers 和 Browser Run",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aptupdate-y/NanoWeb-Workers.git"
+  }
+}
