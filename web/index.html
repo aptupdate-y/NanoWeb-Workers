@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6ef">
+  <title>NanoWeb · 云端浏览器</title>
+  <link rel="icon" href="/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/ui.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/mark.svg" width="34" height="34" alt="">NanoWeb <small>Workers</small></div>
+    <nav><button id="usage" hidden>用量</button><button id="admin" hidden>管理</button><button id="logout" hidden>退出</button></nav>
+  </header>
+  <main>
+    <article id="home">
+      <div class="intro">
+        <div class="kicker"><i></i><span id="route">Cloudflare Browser Run</span></div>
+        <h1 id="title">NanoWeb</h1>
+        <p id="caption">正在连接你的工作区…</p>
+        <p id="notice" hidden></p>
+      </div>
+      <svg class="orbit" viewBox="0 0 230 160" aria-hidden="true" fill="none" stroke="#173e3b" stroke-width="2.4">
+        <ellipse cx="114" cy="132" rx="71" ry="9" fill="#dbe6d7" stroke="none"/>
+        <g transform="rotate(-18 115 79)">
+          <circle cx="115" cy="79" r="55" fill="#cafa7c"/>
+          <ellipse cx="115" cy="79" rx="30" ry="55"/>
+          <path d="M60 79h110M115 24v110M69 49q46 24 92 0M69 109q46-24 92 0"/>
+        </g>
+        <path d="M61 70C4 109 31 130 123 98S231 34 163 42" stroke-width="3.4" stroke-linecap="round"/>
+        <path d="m176 85 32 15-15 4-6 15z" fill="#f8ad81" stroke-linejoin="round"/>
+        <circle cx="43" cy="85" r="5.5" fill="#f8ad81"/>
+        <path d="M47 22v21M37 32h20M190 17v12m-6-6h12" stroke-linecap="round"/>
+      </svg>
+      <form id="login" hidden>
+        <label for="pass">访问密码</label>
+        <div class="line"><input type="password" id="pass" autocomplete="current-password" placeholder="输入访问或管理密码" maxlength="200" required><button class="primary">进入 <b>→</b></button></div>
+        <small>无需用户名。访客和管理员在这里输入各自的密码。</small>
+      </form>
+      <form id="setup" hidden class="fields">
+        <div class="setup-head">
+          <h2>初始化工作区</h2>
+          <p>先验证部署密钥，再设置两个不同的密码。以后登录只需要其中一个密码。</p>
+          <details><summary>在哪里找初始化密钥？</summary>
+            <p>网页按钮部署时，使用你在 Cloudflare 填写的 SETUP_KEY。本地安装时，打开 .nano/bootstrap.json，复制引号内的值。</p>
+          </details>
+        </div>
+        <label>一次性初始化密钥<input type="password" id="code" autocomplete="off" placeholder="填写 SETUP_KEY，不带引号" minlength="20" required></label>
+        <label>访问密码<input id="firstViewer" type="password" autocomplete="new-password" placeholder="至少 10 位，供受邀用户使用" minlength="10" maxlength="200" required></label>
+        <label>管理密码<input id="firstAdmin" type="password" autocomplete="new-password" placeholder="至少 12 位，请与访问密码区分" minlength="12" maxlength="200" required></label>
+        <label class="optin"><input type="checkbox" id="showNew">显示刚填写的两个密码</label>
+        <button class="primary">保存并初始化</button>
+      </form>
+      <aside id="missingKey" class="setup-head" hidden>
+        <h2>还差一次配置</h2>
+        <p>在 Cloudflare 打开这个 Worker 的设置，在「变量和机密」添加类型为 Secret 的 SETUP_KEY，值请使用至少 20 位的随机字符。部署后返回这里重新检查。</p>
+        <button id="retry">重新检查</button>
+      </aside>
+      <section id="desk" hidden>
+        <form id="open">
+          <div id="modes" role="group" aria-label="打开方式">
+            <button type="button" data-mode="start" aria-pressed="true">实时浏览</button>
+            <button type="button" data-mode="shot" aria-pressed="false">网页截图</button>
+            <button type="button" data-mode="read" aria-pressed="false">纯文字</button>
+          </div>
+          <div class="line"><input id="url" inputmode="url" maxlength="2048" placeholder="输入网址，例如 example.com" autocomplete="off" spellcheck="false" aria-label="目标网址" required>
+          <button class="primary" id="go">打开 <b>↗</b></button></div>
+          <div id="video" hidden><button id="watch" type="button">本机播放 YouTube ↗</button><small>本机直连官方播放器，不通过云端会话。只有点击才加载。</small></div>
+          <div id="links"></div>
+          <small id="tip"></small>
+        </form>
+        <aside id="session" hidden>
+          <div><strong>云端会话</strong> <time id="time"></time></div>
+          <button id="resume">重新打开 ↗</button><button id="stop">结束</button>
+        </aside>
+        <a id="manual" hidden target="_blank" rel="noreferrer noopener">打开新窗口 ↗</a>
+      </section>
+      <p id="status" role="status" aria-live="polite" hidden></p>
+    </article>
+    <section id="result" hidden>
+      <div class="bar"><h2 id="resultTitle">页面预览</h2><button id="dismiss">关闭 ✕</button></div>
+      <div class="tools" id="outputTools" hidden><button id="copyText">复制正文</button><a id="downloadResult" download>保存文件 ↓</a><small id="copied" role="status"></small></div>
+      <div id="player"></div><img id="shot" alt="云端网页截图" hidden><pre id="text" hidden></pre>
+    </section>
+  </main>
+  <footer><span id="host"></span><span>私有工作区 <em>·</em> v1.0.0</span></footer>
+  <dialog id="panel">
+    <div class="bar"><h2>工作区管理</h2><button id="close" aria-label="关闭管理面板">✕</button></div>
+    <details id="getDomains" hidden><summary>如何配置域名？</summary>
+      <p class="help">自有域名可在 Cloudflare 的 Worker 设置里绑定。临时域名轮换需要本地安装的 Pages 入口，在安装目录执行 <code>npm run domains</code>，按提示完成后重新登录。</p>
+    </details>
+    <details id="lease" hidden><summary>域名与自动续期</summary>
+      <div class="leasecard">
+        <div class="kicker">当前推荐入口</div><strong id="chosen"></strong>
+        <div id="leaseStatus" role="status"></div>
+        <dl id="leaseInfo"></dl>
+        <button type="button" id="copyGo">复制自动跳转链接</button>
+        <a id="directory" target="_blank" rel="noopener noreferrer">收藏固定入口页 ↗</a>
+      </div>
+      <p id="leaseNote" aria-live="polite" hidden></p>
+      <div class="fields">
+        <label>域名管理码<input type="password" id="owner" autocomplete="off" placeholder="填入 LEASE_UNLOCK 的值"></label>
+        <div class="actions"><button id="checkLease">立即检查</button><button id="refreshLease">刷新状态</button></div>
+        <label>临时域名策略<select id="leaseMode">
+          <option value="auto">优先续期，剩 3 天时尝试轮换</option>
+          <option value="renew">只续当前地址</option>
+          <option value="rotate">到期前 7 天轮换</option>
+          <option value="watch">只检查，不续期或轮换</option>
+        </select></label>
+        <small>管理码是 .nano/domain-secrets.json 内的 LEASE_UNLOCK。每 6 小时检查。有已验证的自定义域名时暂停轮换。自动轮换需要 Pages 编辑令牌。</small>
+        <label class="optin"><input type="checkbox" id="cleanup">自动回收程序申请并绑定的旧地址。仅在已切换新地址、旧地址到期且均已超过 48 小时后，解除旧地址的 Pages 绑定并归还给 Sitey。地址归还后其他人可以注册。不会删除初始域名或自定义域名。</label>
+        <button id="setMode" class="primary">保存策略</button>
+      </div>
+      <details><summary>自定义域名</summary>
+        <div class="fields">
+          <small>先在 Pages 绑定域名，再将 CNAME 指向 <strong id="target"></strong>。已授权 Pages 令牌时，程序可以提交绑定，DNS 记录需在域名服务商处设置。</small>
+          <label>自己的域名<input id="customName" placeholder="web.example.com" spellcheck="false" autocomplete="off"></label>
+          <button id="addDomain">添加并验证</button>
+          <div id="customList"></div>
+          <small>最多 3 个，最近添加并且通过 HTTPS 验证的优先。移除只影响推荐顺序，不会删除 DNS 和 Pages 记录。</small>
+        </div>
+      </details>
+      <details><summary>Sitey 登录与续期</summary>
+        <div class="fields">
+          <small id="bound"></small>
+          <small>在独立窗口内登录 Sitey，进入 My page，通过 Bring in an address your AI made 认领，回到地址列表并保持窗口打开。初始记录在 .nano/sitey.json，先核对当前域名。请勿在这里输入 Google 密码。</small>
+          <button id="openSitey">打开 Sitey 绑定窗口 ↗</button>
+          <a id="leaseLink" target="_blank" rel="noopener noreferrer" hidden>进入绑定窗口 ↗</a>
+          <div id="bindBox" hidden>
+            <small id="bindBy"></small>
+            <label class="optin"><input id="consent" type="checkbox">同意将 Sitey 专用登录状态加密保存在我的 Cloudflare 账号中，以检查登录并在续期窗口确认本域名免费续期。不会保存 Google 登录状态。</label>
+            <div class="actions"><button class="primary" id="saveSitey">我已认领，保存授权</button><button id="cancelSitey">取消</button></div>
+          </div>
+          <small>每 2 天尝试恢复已绑定的登录，使用 Browser Run 额度。服务端失效或要求本人验证时，需重新登录。认领后建议填入下面的 Sitey API 密钥，以准确核实新到期日。</small>
+          <button id="forgetSitey" class="warn">清除云端 Sitey 登录</button>
+        </div>
+      </details>
+      <details><summary>轮换授权与到期日核对</summary>
+        <div class="fields">
+          <p id="tokenSummary"></p>
+          <small>轮换时，请创建独立的 Pages 编辑令牌。只授予指定账号的 Pages 编辑权限。无需全局 API Key 或 DNS 权限。<a href="https://dash.cloudflare.com/?to=/:account/api-tokens&amp;permissionGroupKeys=%5B%7B%22key%22%3A%22page%22%2C%22type%22%3A%22edit%22%7D%5D&amp;name=NanoWeb%20Pages" rel="noreferrer noopener" target="_blank">创建令牌 ↗</a></small>
+          <label>服务<select id="provider"><option value="cf">Cloudflare Pages</option><option value="api">Sitey API</option></select></label>
+          <label>专用令牌<input type="password" id="serviceKey" placeholder="加密保存，之后无法在此查看" autocomplete="off"></label>
+          <div class="actions"><button id="setToken">验证并保存</button><button id="dropToken">移除此授权</button></div>
+          <small><a href="https://sitey.my/dashboard/api-keys" target="_blank" rel="noreferrer noopener">Sitey API 密钥 ↗</a> 用于认领后的查询及新域名申请。原域名续期仍需网页登录。达到服务名额上限后暂停申请。过期回收默认关闭。</small>
+        </div>
+      </details>
+      <details><summary>最近运行记录</summary><ul id="domainEvents"></ul></details>
+    </details>
+    <form id="settings" class="fields">
+      <label>首页标题<input id="siteTitle" maxlength="34" required></label>
+      <label>副标题<input id="tag" maxlength="100"></label>
+      <label>登录后公告<textarea id="note" maxlength="200" rows="2"></textarea></label>
+      <label>快捷入口 <small>每行一个，名称和网址之间用空格隔开，最多 8 个</small><textarea id="shortcuts" rows="4" spellcheck="false"></textarea></label>
+      <label>实时会话时限<select id="duration"><option value="60">1 分钟</option><option value="120">2 分钟</option><option value="180">3 分钟</option><option value="300">5 分钟</option></select></label>
+      <button class="primary">保存首页设置</button>
+    </form>
+    <details><summary>修改密码与撤销登录</summary>
+      <form id="passwords" class="fields">
+        <label>当前管理密码<input type="password" id="old" autocomplete="current-password" required></label>
+        <label>新访问密码<input type="password" id="newViewer" placeholder="不变请留空" autocomplete="new-password" minlength="10" maxlength="200"></label>
+        <label>新管理密码<input type="password" id="newAdmin" placeholder="不变请留空" autocomplete="new-password" minlength="12" maxlength="200"></label>
+        <small>修改密码会撤销所有登录，并请求关闭全部云端会话。</small>
+        <button class="primary">修改密码并退出</button>
+      </form>
+      <button id="revoke" class="warn">仅撤销全部登录</button>
+    </details>
+    <p id="feedback" role="status" hidden></p>
+  </dialog>
+</body>
+</html>
