@@ -1,0 +1,21 @@
+name: Test NanoWeb Workers
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-fund --no-audit
+      - run: npm run check
+      - run: npx wrangler deploy --dry-run --outdir .out/standard
+        env:
+          WRANGLER_SEND_METRICS: "false"
