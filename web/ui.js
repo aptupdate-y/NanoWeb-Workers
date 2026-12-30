@@ -53,7 +53,7 @@ function forgetLink(){
 function selectMode(m) {
   mode=m
   for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===m))
-  put('tip',m==='start'?'在新窗口打开 Live View，限时 '+state.config.seconds/60+' 分钟。请勿分享实时链接，使用后点“结束”。':m==='shot'?'显示桌面首屏，不需要连接实时窗口。每次请求都会占用浏览器额度。':'只在本页显示提取的文字。目标网页在云端渲染。')
+  put('tip',m==='start'?'新窗口会话限时 '+state.config.seconds/60+' 分钟，请勿分享实时链接。':m==='shot'?'截取桌面版首屏。':'提取正文，便于复制和阅读。')
   $('go').firstChild.nodeValue=({start:'打开 ',shot:'截图 ',read:'读取 '})[m]
 }
 function clock() {
@@ -83,6 +83,9 @@ async function load(){
   const c=state.config
   document.title=c.title+' · 云端浏览器'
   put('host',location.host);put('title',c.title);put('caption',c.caption)
+  show('caption',!!c.caption && c.caption!=='打开一个独立的云端浏览器，或只取回当前页面。')
+  document.body.classList.toggle('initializing',!!state.setup)
+  document.body.classList.toggle('signed',!!state.role)
   put('notice',c.notice||'');show('notice',!!c.notice)
   show('login',!state.role&&!state.setup);show('setup',state.setup&&state.ready)
   for(const id of ['desk','logout','usage'])show(id,!!state.role)
@@ -97,6 +100,8 @@ async function load(){
   $('links').replaceChildren(...c.links.map(l=>{
     const el=document.createElement('button')
     el.type='button';el.title=l.url;el.textContent=l.name
+    const icons=$('icons').content.children
+    el.prepend(icons[l.name==='YouTube'?0:2].cloneNode(true))
     el.onclick=()=>{$('url').value=l.url;checkVideo();$('url').focus()}
     return el
   }))
@@ -111,7 +116,7 @@ function revealPasswords(){
 $('showNew').onchange=revealPasswords
 action('login',async()=>{
   await api('login',{proof:await proof($('pass').value)})
-  $('login').reset();await load()
+  $('login').reset();$('pass').type='password';$('show').setAttribute('aria-label','显示密码');await load()
 },true)
 action('setup',async()=>{
   const x=$('firstViewer').value,y=$('firstAdmin').value
@@ -123,7 +128,7 @@ action('setup',async()=>{
 action('logout',async()=>{await api('logout',{});location.reload()})
 action('usage',async()=>{
   const r=await api('usage',{})
-  say('账户活跃会话 '+(r.count??'—')+' / '+(r.limit??'—')+'，'+(r.used!=null?'平台报告已用 '+Math.ceil(r.used)+' 秒。':'平台未返回累计用时。')+'免费套餐每天共 10 分钟，以 Cloudflare 统计为准。')
+  say('账户活跃会话 '+(r.count??'—')+' / '+(r.limit??'—')+'，'+(r.used!=null?'平台报告已用 '+Math.ceil(r.used)+' 秒。':'平台未返回累计用时。')+'')
 })
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>selectMode(b.dataset.mode)
 async function live(name,url) {
@@ -178,7 +183,13 @@ function videoId(value){
     return id && /^[a-zA-Z0-9_-]{11}$/.test(id)?id:null
   }catch{return null}
 }
-function checkVideo(){show('video',!!videoId($('url').value.trim()))}
+$('show').onclick=()=>{
+  const p=$('pass')
+  p.type=p.type==='password'?'text':'password'
+  $('show').setAttribute('aria-label',p.type==='password'?'显示密码':'隐藏密码')
+}
+$('clear').onclick=()=>{$('url').value='';checkVideo();$('url').focus()}
+function checkVideo(){show('clear',!!$('url').value);show('video',!!videoId($('url').value.trim()))}
 $('url').addEventListener('input',checkVideo)
 action('watch',()=>{
   const id=videoId($('url').value.trim())
@@ -216,6 +227,7 @@ async function openPanel(){
   $('siteTitle').value=c.title;$('tag').value=c.caption;$('note').value=c.notice
   $('shortcuts').value=c.links.map(l=>l.name+' '+l.url).join('\n')
   $('duration').value=c.seconds
+  $('appearance').open=location.hash!=='#domains'
   $('panel').showModal();say()
   try {await domainAction('status')}catch(err){say(err.message,true)}
   if(location.hash==='#domains')$($('lease').hidden?'getDomains':'lease').open=true
