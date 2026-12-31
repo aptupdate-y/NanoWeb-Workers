@@ -1,4 +1,4 @@
-import { Problem, insist, digest, newKey, equal, standard, cleanSettings, address, startBrowser, getLink, verifier, quick, mapFailure } from './core.mjs'
+import { Problem, insist, digest, newKey, equal, standard, cleanSettings, address, startBrowser, getLink, verifier, quick, mapFailure, shieldStatus } from './core.mjs'
 
 const seconds=1000, age=8*3600
 const cookie='__Host-nano'
@@ -245,6 +245,7 @@ export class NanoSite {
       await this.revoke()
       return json({ok:true},200,sessionCookie(''))
     }
+    if(path==='filters')return json(await shieldStatus(this))
     return this.browse(path,key,me,b,config)
   }
   async browse(path,key,me,b,config){
@@ -277,7 +278,7 @@ export class NanoSite {
     const url=address(b.url)
     if(path!=='start'){
       this.throttle('quick',1,10000)
-      return quick(br,path,url)
+      return quick(br,path,url,this,b.shield)
     }
     insist(!run,409,'请先结束已有会话')
     insist(this.one('SELECT count(*) n FROM live').n<3,429,'站点会话已满，请稍后再试')
@@ -288,12 +289,12 @@ export class NanoSite {
     let sid
     try {
       await this.schedule()
-      const {link,target}=await startBrowser(br,url,id=>{
+      const {link,target,shield}=await startBrowser(br,url,id=>{
         sid=id
         insist(this.one('UPDATE live SET sid=? WHERE owner=? AND target=? RETURNING owner',id,key,claim),410,'会话已取消')
-      })
+      },this,b.shield)
       insist(this.auth(key)&&Date.now()<deadline&&this.one('UPDATE live SET target=? WHERE owner=? AND sid=? RETURNING owner',target,key,sid),410,'会话已结束')
-      return json({link,deadline})
+      return json({link,deadline,shield})
     } catch(e) {
       if(sid) await this.close({owner:key,sid})
       else this.exec('DELETE FROM live WHERE owner=? AND target=?',key,claim)
