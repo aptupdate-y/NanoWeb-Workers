@@ -93,6 +93,7 @@ async function load(){
   clock()
   show('missingKey',state.setup&&!state.ready)
   if(!state.role){
+    protection.select('')
     $('panel').close();resetResult();forgetLink();show('video',false);$('url').value='';$('links').replaceChildren()
     if(state.ready)$(state.setup?'code':'pass').focus({preventScroll:true})
     return
@@ -137,7 +138,9 @@ async function live(name,url) {
   if(tab){tab.opener=null;tab.document.title='NanoWeb';tab.document.body.textContent='正在连接云端浏览器…'}
   try {
     say('正在连接云端浏览器…')
-    const info=await api(name,{url})
+    const shield=name==='start'?protection.options(url):undefined, host=protection.host
+    const info=await api(name,{url,shield})
+    if(name==='start')protection.record(host,info.shield)
     state.deadline=info.deadline;clock()
     if(tab&&!tab.closed){tab.location.replace(info.link);say('实时窗口已打开。若无法连接，可结束会话后使用网页截图或纯文字。')}
     else {
@@ -156,7 +159,9 @@ action('open',async()=>{
   }
   const requested=mode
   say('云端正在打开网页…');resetResult()
-  const result=await api(requested,{url})
+  const shield=protection.options(url)
+  const result=await api(requested,{url,shield})
+  $('text').classList.toggle('sh-dark',shield.dark)
   if(requested==='shot'){
     preview=URL.createObjectURL(result);$('shot').src=preview;show('shot',true);put('resultTitle','网页截图')
   }else {
@@ -189,7 +194,7 @@ $('show').onclick=()=>{
   $('show').setAttribute('aria-label',p.type==='password'?'显示密码':'隐藏密码')
 }
 $('clear').onclick=()=>{$('url').value='';checkVideo();$('url').focus()}
-function checkVideo(){show('clear',!!$('url').value);show('video',!!videoId($('url').value.trim()))}
+function checkVideo(){protection.select($('url').value);show('clear',!!$('url').value);show('video',!!videoId($('url').value.trim()))}
 $('url').addEventListener('input',checkVideo)
 action('watch',()=>{
   const id=videoId($('url').value.trim())
@@ -362,4 +367,133 @@ action('cancelSitey',()=>domainAction('cancel'))
 action('forgetSitey',async()=>{
   if(confirm('清除已保存的 Sitey 登录并停止网页登录续期？'))await domainAction('clear')
 })
+// Per-origin preferences live in this browser. Never store a visited URL or cookies here.
+function shieldMenu(){
+  const button=document.createElement('button'), panel=$('shieldMenu')
+  const icon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m12 2 8 3v6c0 5-3.7 8.7-8 11-4.3-2.3-8-6-8-11V5Z"/><path class="tick" d="m8.6 11.7 2.3 2.4 4.8-5"/></svg>'
+  button.type='button';button.id='shield';button.className='icon';button.hidden=true
+  button.title='站点防护';button.setAttribute('aria-label',button.title)
+  button.setAttribute('aria-haspopup','dialog');button.innerHTML=icon
+  $('clear').before(button)
+  const buttons={}, memory=new Map()
+  let host='', prefs={}, changed=()=>{}, opening=()=>{}
+  const key=()=> 'nano.shield.1:'+host
+  const defaults=()=>({ads:true,pop:true,save:false,dark:false,pick:false,auto:true})
+  function save(){
+    const data=JSON.stringify(prefs)
+    memory.set(host,data)
+    try{
+      if(data===JSON.stringify(defaults()))localStorage.removeItem(key())
+      else localStorage.setItem(key(),data)
+    }catch{
+      $('shWarning').textContent='设备存储不足。本次修改仅在当前标签页生效。'
+      $('shWarning').hidden=false
+    }
+    render()
+  }
+  function render(){
+    button.hidden=!host
+    button.classList.toggle('sh-off',!prefs.ads)
+    $('shieldHost').textContent=host
+    for(const [k,node] of Object.entries(buttons))node.setAttribute('aria-checked',String(!!prefs[k]))
+  }
+  function select(h){
+    const next=h.toLowerCase().replace(/\.+$/,'')
+    if(host===next)return
+    if(panel.open)panel.close()
+    host=next;prefs=defaults()
+    $('shWarning').hidden=true
+    try{
+      const data=JSON.parse(memory.get(host)??localStorage.getItem(key())??'{}')
+      for(const k of ['ads','pop','save','dark','auto','pick'])if(typeof data[k]==='boolean')prefs[k]=data[k]
+    }catch{}
+    render()
+  }
+  function action(name,text,parent,fn){
+    const item=document.createElement('button')
+    item.type='button';item.textContent=text
+    if(name)item.id=name
+    item.onclick=fn;parent.append(item);return item
+  }
+  for(const [k,label,note] of [
+    ['ads','广告与跟踪',''],['pop','阻止弹窗和自动跳转',''],
+    ['save','极致省流','不加载图片、音视频和网页字体'],['dark','强制深色','']
+  ]){
+    const row=action('sh-'+k,'',$('shRows'),()=>{
+      prefs[k]=!prefs[k];save();changed(k)
+    })
+    row.innerHTML='<span>'+label+(note?'<small>'+note+'</small>':'')+'</span><i aria-hidden="true"></i>'
+    row.setAttribute('role','switch');buttons[k]=row
+  }
+  $('shReset').onclick=()=>{prefs=defaults();save();changed('reset')}
+  $('shClose').onclick=()=>panel.close()
+  panel.onclick=e=>{
+    if(e.target!==panel)return
+    const b=panel.getBoundingClientRect()
+    if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)panel.close()
+  }
+  button.onclick=()=>{if(host){opening();panel.showModal()}}
+  return {button,panel,select,save,action,get host(){return host},get prefs(){return prefs},
+    onChange(fn){changed=fn},onOpen(fn){opening=fn}}
+}
+
+function cloudShield(){
+  const ui=shieldMenu()
+  let recent,stats,pending
+  function select(value){
+    let h=''
+    try{
+      const v=value.trim(),u=new URL(/^https?:\/\//i.test(v)?v:'https://'+v)
+      if(!u.port&&!u.username&&!u.password&&u.hostname.includes('.'))h=u.hostname
+    }catch{}
+    ui.select(h)
+  }
+  const pick=ui.action('sh-pick','',$('shRows'),()=>{
+    ui.prefs.pick=!ui.prefs.pick;ui.save();render()
+  })
+  pick.innerHTML='<span>点选隐藏工具<small>在实时窗口内点选和撤销，仅限当前页</small></span><i aria-hidden="true"></i>'
+  pick.setAttribute('role','switch')
+  const auto=ui.action('sh-auto','',$('shRows'),()=>{
+    ui.prefs.auto=!ui.prefs.auto;ui.save();check()
+  })
+  auto.setAttribute('role','switch')
+  auto.innerHTML='<span>自动更新规则<small>EasyList 和 EasyPrivacy 域名规则</small></span><i aria-hidden="true"></i>'
+  function render(){
+    const live=mode==='start'
+    $('sh-pop').hidden=pick.hidden=!live
+    auto.hidden=!ui.prefs.ads
+    pick.setAttribute('aria-checked',String(ui.prefs.pick))
+    auto.setAttribute('aria-checked',String(ui.prefs.auto))
+    const item=live&&recent?.host===ui.host?recent:null
+    const info=[]
+    if(item)info.push('上次打开时拦截 '+item.blocked+' 次')
+    if(ui.prefs.ads&&ui.prefs.auto){
+      if(stats?.updated)info.push(stats.count.toLocaleString()+' 条域名规则 · '+new Date(stats.updated).toLocaleDateString('zh-CN'))
+      if(!stats)info.push('检查订阅中…')
+      else if(stats.status!=='ok')info.push(stats.updated?'更新失败，沿用上次规则':'暂用内置规则，稍后自动重试')
+    }
+    $('shDetails').textContent=info.join(' · ')
+    $('shInfo').textContent=live?'新开窗口时过滤首个页面':mode==='read'?'下次提取正文时生效':'下次截图时生效'
+  }
+  function check(){
+    render()
+    if(!ui.prefs.ads||!ui.prefs.auto||pending||Date.now()<(stats?.next||0))return
+    pending=api('filters',{}).then(data=>{stats={...data,next:Date.now()+300000}})
+      .catch(()=>{stats={status:'unavailable',next:Date.now()+60000}})
+      .finally(()=>{pending=null;if(ui.panel.open)render()})
+  }
+  ui.onChange(check);ui.onOpen(check)
+  function options(value){
+    select(value)
+    const {ads,pop,save,dark,auto,pick}=ui.prefs
+    return {ads,pop:mode==='start'&&pop,save,dark,auto,pick:mode==='start'&&pick}
+  }
+  function record(host,report){
+    if(Number.isSafeInteger(report?.blocked))recent={host,blocked:report.blocked,updated:report.updated}
+    else recent=null
+  }
+  return {select,options,record,get host(){return ui.host}}
+}
+
+const protection=cloudShield()
 load().catch(e=>{say('连接失败，'+e.message,true);show('missingKey',true);$('missingKey').querySelector('h2').textContent='暂时无法连接';$('missingKey').querySelector('p').textContent='请确认 Worker 部署成功且绑定了 SITE，然后重试。'})

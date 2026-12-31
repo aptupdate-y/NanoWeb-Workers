@@ -112,3 +112,35 @@ small,.help,.setup-head p,.leasecard,.optin,#domainEvents,#leaseNote,#feedback,#
 }
 @media(max-width:370px){#modes{gap:4vw}#modes svg{width:16px}.line .primary{padding:0 9px}.line .primary svg{display:none}.line>svg{width:16px}.brand{font-size:19px}}
 @media(max-height:550px){header{padding-block:8px}main{padding:8px 0}.scene{max-width:195px}.signed .scene{display:none}footer{margin-top:10px;padding-bottom:8px}}
+
+/* Site controls */
+#shield{color:var(--blue);flex:none;position:relative}
+#shield.sh-off{color:var(--muted)}
+#shield.sh-off .tick{display:none}
+#shieldMenu{width:min(360px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 30px);padding:0 21px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:7px;overflow:auto;overscroll-behavior:contain;font-size:15px;text-align:left;line-height:1.45}
+#shieldMenu::backdrop{background:rgb(14 28 51 / .24)}
+#shieldMenu button{padding:0;font:inherit;line-height:1.45;gap:7px;cursor:pointer;min-height:34px;background:none;color:var(--blue);border:0}
+#shieldMenu .sh-head,#shFoot,#shRows button{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#shieldMenu .sh-head{padding:13px 0 11px;border-bottom:1px solid var(--line);color:var(--blue)}
+#shieldMenu .sh-head strong{font-weight:620;font-size:17px;flex:1;min-width:0;color:var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#shieldMenu #shClose{width:34px;color:var(--muted);margin-right:-8px}
+#shRows{padding:8px 0}
+#shRows button{width:100%;text-align:left;padding:9px 0;color:var(--ink);min-height:43px}
+#shRows small{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+#shRows i{display:block;flex:none;border-radius:12px;width:35px;height:21px;padding:3px;background:#8995a8}
+#shRows i:before{content:"";display:block;width:15px;height:15px;background:white;border-radius:50%}
+#shRows [aria-checked=true] i{background:var(--blue)}
+#shRows [aria-checked=true] i:before{margin-left:14px}
+#shFoot{padding:9px 0 13px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+#shFoot button{flex:none}
+#shDetails{font-size:13px;color:var(--muted)}
+#shWarning{color:#983914;font-size:13px;padding-bottom:13px}
+@media(max-width:380px){#shieldMenu{padding:0 16px}#shieldMenu #shFoot{font-size:12px}}
+#shieldMenu #shDetails:not(:empty){padding:6px 0 13px}
+#text.sh-dark{color:#eceff4;background:#161e2b;padding:20px;border-radius:4px}
+.line #shield{margin-inline:-5px;width:36px}
+@media(max-width:480px){
+ .line:has(#shield:not([hidden]))>svg{display:none}
+ .line:has(#shield:not([hidden])){padding-left:12px;gap:8px}
+ .line #shield,.line #clear{width:32px;margin-inline:-3px}
+}
